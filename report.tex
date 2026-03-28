@@ -1,0 +1,103 @@
+\section{Сравнительный эксперимент AD и ES при фиксированном $\pi^{(0)}$}
+\label{sec:ad_es_fixed_pi0}
+
+\subsection*{Цель и воспроизводимость}
+Цель эксперимента --- сравнить траектории стабилизации и финальные структуры для правил дележа $AD$ и $ES$ при \textbf{строго одинаковых входных условиях}.
+
+\textbf{Команда воспроизведения:}
+\begin{verbatim}
+python data_fetch/run_fixed_ad_es_experiment.py \
+  --out-dir docs/experiments/fixed_pi0_ad_es
+\end{verbatim}
+
+\textbf{Зафиксированные условия:}
+\begin{itemize}
+    \item snapshot: \texttt{data/clinical\_trials\_by\_sponsor.json}, \texttt{schema\_version=2}, \texttt{generated\_at=2026-02-28T11:10:17.137799+00:00};
+    \item число компаний: $n=50$;
+    \item признаки, метрика сходства и центрирование: \texttt{weighted}, одинаковые веса и параметры timeline;
+    \item параметры DRAC: $\delta=0.75$, $\gamma=0.85$;
+    \item лимит шагов BRD: \texttt{max\_steps=120};
+    \item начальная структура $\pi^{(0)}$ построена один раз и затем неизменно использована в обоих запусках;
+    \item policy tie-break одинаковая в обеих динамиках.
+\end{itemize}
+
+\subsection*{Сохранённые артефакты}
+Все артефакты сохранены в каталоге \texttt{docs/experiments/fixed\_pi0\_ad\_es}:
+\begin{itemize}
+    \item \texttt{summary\_metrics.json} --- полный протокол и итоговые метрики;
+    \item \texttt{similarity\_matrix.csv}, \texttt{centered\_matrix\_A.csv};
+    \item \texttt{ad\_trajectory.csv}, \texttt{es\_trajectory.csv} (шаговые таблицы);
+    \item \texttt{ad\_trace.json}, \texttt{es\_trace.json}, \texttt{drac\_trace.json};
+    \item \texttt{summary\_table.tex} --- LaTeX-таблица итогов.
+\end{itemize}
+
+\subsection*{Итоговые метрики}
+\input{docs/experiments/fixed_pi0_ad_es/summary_table.tex}
+
+Дополнительно:
+\begin{itemize}
+    \item распределение размеров коалиций:
+    \[
+    \pi^{(0)}: [43,1,1,1,1,1,1,1],\quad
+    \pi_*^{(A)}: [40,2,1,1,1,1,1,1,1,1],\quad
+    \pi_*^{(E)}: [49,1].
+    \]
+    \item проверка поведения $V(\pi^{(t)})$:
+    \begin{itemize}
+        \item AD: монотонно неубывает (\texttt{ad\_V\_non\_decreasing=true});
+        \item ES: немонотонна, уменьшение на каждом переходе (\texttt{es\_drop\_steps=[1,2,3,4,5,6]}).
+    \end{itemize}
+\end{itemize}
+
+\subsection*{Шаговые траектории (сводно)}
+\textbf{AD} (3 шага до устойчивости): $V$ возрастает
+\[
+126.614 \rightarrow 127.716 \rightarrow 128.212 \rightarrow 128.407,
+\]
+число коалиций: $8 \rightarrow 9 \rightarrow 10 \rightarrow 10$,
+размер крупнейшей коалиции: $43 \rightarrow 42 \rightarrow 41 \rightarrow 40$.
+
+\textbf{ES} (6 шагов до устойчивости): $V$ убывает
+\[
+126.614 \rightarrow 124.330 \rightarrow 116.885 \rightarrow 105.750 \rightarrow 90.035 \rightarrow 60.649 \rightarrow 30.637,
+\]
+число коалиций: $8 \rightarrow 7 \rightarrow 6 \rightarrow 5 \rightarrow 4 \rightarrow 3 \rightarrow 2$,
+размер крупнейшей коалиции: $43 \rightarrow 44 \rightarrow 45 \rightarrow 46 \rightarrow 47 \rightarrow 48 \rightarrow 49$.
+
+\subsection*{Интерпретация результатов}
+\begin{enumerate}
+    \item \textbf{Определяется ли финальная структура в основном $\pi^{(0)}$ или правилом дележа?}
+    
+    Результат зависит от правила дележа существенно. Это видно по
+    \[
+    d_{pair}(\pi_*^{(A)},\pi_*^{(E)})=0.3224,
+    \]
+    что заметно больше, чем перестройка AD относительно старта:
+    \[
+    d_{pair}(\pi^{(0)},\pi_*^{(A)})=0.0996.
+    \]
+    Следовательно, при фиксированном $\pi^{(0)}$ правило дележа является ключевым фактором расхождения финалов.
+
+    \item \textbf{Насколько сильно стабилизация модифицирует $\pi^{(0)}$?}
+    
+    Для AD модификация умеренная (3 шага, малый $d_{pair}$, дробление крупной коалиции $43\to40$ и добавление одной коалиции нетривиального размера $2$).
+    Для ES модификация значительно сильнее:
+    \[
+    d_{pair}(\pi^{(0)},\pi_*^{(E)})=0.2229,
+    \]
+    при этом происходит укрупнение до структуры $49+1$.
+
+    \item \textbf{Насколько различаются $\pi_*^{(A)}$ и $\pi_*^{(E)}$?}
+    
+    Различие существенное как по парной метрике ($0.3224$), так и по морфологии коалиций:
+    AD формирует более гранулярное разбиение ($10$ коалиций), ES --- почти полную консолидацию ($2$ коалиции).
+
+    \item \textbf{Согласуется ли AD с гипотезой о потенциале $V(\pi)$?}
+    
+    Да. На всей AD-траектории наблюдается монотонный рост $V(\pi^{(t)})$, без локальных спадов, и процесс завершается в \texttt{stable}. Это согласуется с поведением потенциальной функции в данном эксперименте.
+
+    \item \textbf{Если ES ведёт себя нерегулярно, зафиксировать это аккуратно.}
+    
+    В ES-траектории зафиксировано систематическое снижение $V(\pi^{(t)})$ на каждом шаге при одновременном достижении индивидуально устойчивого состояния (\texttt{stable}).
+    Следовательно, в данном протоколе $V(\pi)$ не выступает монотонным индикатором хода ES-динамики: поведение ES по отношению к глобальной ценности коалиционной структуры существенно отличается от AD.
+\end{enumerate}

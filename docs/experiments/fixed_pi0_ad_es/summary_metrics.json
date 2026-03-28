@@ -1,0 +1,535 @@
+{
+  "timestamp_utc": "2026-03-22T13:14:40.176958+00:00",
+  "snapshot": {
+    "path": "/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/data/clinical_trials_by_sponsor.json",
+    "generated_at": "2026-02-28T11:10:17.137799+00:00",
+    "schema_version": 2,
+    "loaded": true,
+    "selected_companies": 50,
+    "company_names": [
+      "AbbVie",
+      "Alnylam Pharmaceuticals",
+      "Amgen",
+      "argenx",
+      "Astellas Pharma",
+      "AstraZeneca",
+      "Bayer",
+      "BeiGene",
+      "BIOCAD",
+      "Biogen",
+      "Boehringer Ingelheim",
+      "Bristol-Myers Squibb",
+      "ChemRar",
+      "Chugai Pharmaceutical",
+      "CSL Behring",
+      "Daiichi Sankyo",
+      "Dr. Reddy's Laboratories",
+      "Eli Lilly and Company",
+      "Generium",
+      "Geropharm",
+      "Gilead",
+      "GlaxoSmithKline",
+      "Incyte Corporation",
+      "Ipsen",
+      "Jazz Pharmaceuticals",
+      "Johnson & Johnson",
+      "KRKA",
+      "Lupin Limited",
+      "Merck",
+      "Moderna",
+      "Nanolek",
+      "Novartis",
+      "Novo Nordisk",
+      "Otsuka Pharmaceutical",
+      "Petrovax",
+      "Pfizer",
+      "Pharmstandard",
+      "R-Pharm",
+      "Regeneron Pharmaceuticals",
+      "Roche",
+      "Sanofi",
+      "Seagen",
+      "Servier",
+      "Sumitomo Pharma",
+      "Sun Pharmaceutical Industries",
+      "Takeda",
+      "Teva Pharmaceutical Industries",
+      "UCB",
+      "Valenta",
+      "Vertex Pharmaceuticals"
+    ]
+  },
+  "frozen_setup": {
+    "metric": "weighted",
+    "weights": {
+      "phase_cos": 0.18,
+      "area_cos": 0.24,
+      "area_jaccard": 0.18,
+      "timeline_corr": 0.1,
+      "status_cos": 0.1,
+      "method_cos": 0.12,
+      "population_cos": 0.08,
+      "condition_jaccard": 0.0
+    },
+    "min_overlap": 3,
+    "neutral_similarity": 0.5,
+    "delta": 0.75,
+    "gamma": 0.85,
+    "max_steps": 120,
+    "tie_break_policy": [
+      "max delta",
+      "min player index",
+      "cluster target before singleton",
+      "lexicographic target cluster"
+    ],
+    "same_pi0_for_ad_es": true
+  },
+  "partitions": {
+    "pi0_idx": [
+      [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        28,
+        31,
+        32,
+        33,
+        34,
+        35,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        47,
+        48,
+        49
+      ],
+      [
+        12
+      ],
+      [
+        26
+      ],
+      [
+        27
+      ],
+      [
+        29
+      ],
+      [
+        30
+      ],
+      [
+        36
+      ],
+      [
+        46
+      ]
+    ],
+    "pi0_names": [
+      [
+        "AbbVie",
+        "Alnylam Pharmaceuticals",
+        "Amgen",
+        "argenx",
+        "Astellas Pharma",
+        "AstraZeneca",
+        "Bayer",
+        "BeiGene",
+        "BIOCAD",
+        "Biogen",
+        "Boehringer Ingelheim",
+        "Bristol-Myers Squibb",
+        "Chugai Pharmaceutical",
+        "CSL Behring",
+        "Daiichi Sankyo",
+        "Dr. Reddy's Laboratories",
+        "Eli Lilly and Company",
+        "Generium",
+        "Geropharm",
+        "Gilead",
+        "GlaxoSmithKline",
+        "Incyte Corporation",
+        "Ipsen",
+        "Jazz Pharmaceuticals",
+        "Johnson & Johnson",
+        "Merck",
+        "Novartis",
+        "Novo Nordisk",
+        "Otsuka Pharmaceutical",
+        "Petrovax",
+        "Pfizer",
+        "R-Pharm",
+        "Regeneron Pharmaceuticals",
+        "Roche",
+        "Sanofi",
+        "Seagen",
+        "Servier",
+        "Sumitomo Pharma",
+        "Sun Pharmaceutical Industries",
+        "Takeda",
+        "UCB",
+        "Valenta",
+        "Vertex Pharmaceuticals"
+      ],
+      [
+        "ChemRar"
+      ],
+      [
+        "KRKA"
+      ],
+      [
+        "Lupin Limited"
+      ],
+      [
+        "Moderna"
+      ],
+      [
+        "Nanolek"
+      ],
+      [
+        "Pharmstandard"
+      ],
+      [
+        "Teva Pharmaceutical Industries"
+      ]
+    ],
+    "pi_star_ad_idx": [
+      [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        28,
+        31,
+        32,
+        33,
+        35,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        47,
+        49
+      ],
+      [
+        12
+      ],
+      [
+        19
+      ],
+      [
+        26
+      ],
+      [
+        27
+      ],
+      [
+        29
+      ],
+      [
+        30
+      ],
+      [
+        34,
+        48
+      ],
+      [
+        36
+      ],
+      [
+        46
+      ]
+    ],
+    "pi_star_ad_names": [
+      [
+        "AbbVie",
+        "Alnylam Pharmaceuticals",
+        "Amgen",
+        "argenx",
+        "Astellas Pharma",
+        "AstraZeneca",
+        "Bayer",
+        "BeiGene",
+        "BIOCAD",
+        "Biogen",
+        "Boehringer Ingelheim",
+        "Bristol-Myers Squibb",
+        "Chugai Pharmaceutical",
+        "CSL Behring",
+        "Daiichi Sankyo",
+        "Dr. Reddy's Laboratories",
+        "Eli Lilly and Company",
+        "Generium",
+        "Gilead",
+        "GlaxoSmithKline",
+        "Incyte Corporation",
+        "Ipsen",
+        "Jazz Pharmaceuticals",
+        "Johnson & Johnson",
+        "Merck",
+        "Novartis",
+        "Novo Nordisk",
+        "Otsuka Pharmaceutical",
+        "Pfizer",
+        "R-Pharm",
+        "Regeneron Pharmaceuticals",
+        "Roche",
+        "Sanofi",
+        "Seagen",
+        "Servier",
+        "Sumitomo Pharma",
+        "Sun Pharmaceutical Industries",
+        "Takeda",
+        "UCB",
+        "Vertex Pharmaceuticals"
+      ],
+      [
+        "ChemRar"
+      ],
+      [
+        "Geropharm"
+      ],
+      [
+        "KRKA"
+      ],
+      [
+        "Lupin Limited"
+      ],
+      [
+        "Moderna"
+      ],
+      [
+        "Nanolek"
+      ],
+      [
+        "Petrovax",
+        "Valenta"
+      ],
+      [
+        "Pharmstandard"
+      ],
+      [
+        "Teva Pharmaceutical Industries"
+      ]
+    ],
+    "pi_star_es_idx": [
+      [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49
+      ],
+      [
+        30
+      ]
+    ],
+    "pi_star_es_names": [
+      [
+        "AbbVie",
+        "Alnylam Pharmaceuticals",
+        "Amgen",
+        "argenx",
+        "Astellas Pharma",
+        "AstraZeneca",
+        "Bayer",
+        "BeiGene",
+        "BIOCAD",
+        "Biogen",
+        "Boehringer Ingelheim",
+        "Bristol-Myers Squibb",
+        "ChemRar",
+        "Chugai Pharmaceutical",
+        "CSL Behring",
+        "Daiichi Sankyo",
+        "Dr. Reddy's Laboratories",
+        "Eli Lilly and Company",
+        "Generium",
+        "Geropharm",
+        "Gilead",
+        "GlaxoSmithKline",
+        "Incyte Corporation",
+        "Ipsen",
+        "Jazz Pharmaceuticals",
+        "Johnson & Johnson",
+        "KRKA",
+        "Lupin Limited",
+        "Merck",
+        "Moderna",
+        "Novartis",
+        "Novo Nordisk",
+        "Otsuka Pharmaceutical",
+        "Petrovax",
+        "Pfizer",
+        "Pharmstandard",
+        "R-Pharm",
+        "Regeneron Pharmaceuticals",
+        "Roche",
+        "Sanofi",
+        "Seagen",
+        "Servier",
+        "Sumitomo Pharma",
+        "Sun Pharmaceutical Industries",
+        "Takeda",
+        "Teva Pharmaceutical Industries",
+        "UCB",
+        "Valenta",
+        "Vertex Pharmaceuticals"
+      ],
+      [
+        "Nanolek"
+      ]
+    ]
+  },
+  "summary_metrics": {
+    "d_pair_ad_es": 0.3224489795918367,
+    "d_pair_pi0_ad": 0.09959183673469388,
+    "d_pair_pi0_es": 0.22285714285714286,
+    "V_pi0": 126.61394537268448,
+    "V_pi_star_ad": 128.40701846462028,
+    "V_pi_star_es": 30.636992835729387,
+    "n_coalitions_pi0": 8,
+    "n_coalitions_pi_star_ad": 10,
+    "n_coalitions_pi_star_es": 2,
+    "size_distribution_pi0": [
+      43,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "size_distribution_pi_star_ad": [
+      40,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "size_distribution_pi_star_es": [
+      49,
+      1
+    ],
+    "steps_ad": 3,
+    "steps_es": 6,
+    "convergence_ad": "stable",
+    "convergence_es": "stable"
+  },
+  "potential_checks": {
+    "ad_V_non_decreasing": true,
+    "ad_drop_steps": [],
+    "es_V_non_decreasing": false,
+    "es_drop_steps": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  }
+}

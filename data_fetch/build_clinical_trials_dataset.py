@@ -56,6 +56,7 @@ from data.parsers.clinical_trials import (
 from data.parsers.clinical_trials_api import ClinicalTrialsClient
 
 DEFAULT_OUTPUT = ROOT / "data" / "clinical_trials_by_sponsor.json"
+SCHEMA_VERSION = 2
 
 
 def resolve_output_path(path: Path) -> Path:
@@ -120,6 +121,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     dataset: Dict[str, object] = {
+        "schema_version": SCHEMA_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "fields": list(FIELDS),
         "sponsors": [],
@@ -154,9 +156,39 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "n_I": int(record.get("phase_counts", {}).get("Phase 1", 0)),
                 "n_II": int(record.get("phase_counts", {}).get("Phase 2", 0)),
                 "n_III": int(record.get("phase_counts", {}).get("Phase 3", 0)),
+                "total_trials": int(record.get("total_trials", 0) or 0),
+                "successes": int(record.get("successes", 0) or 0),
+                "active_trials": int(record.get("active_trials", 0) or 0),
+                "completed_trials": int(record.get("completed_trials", 0) or 0),
+                "research_area_counts": dict(record.get("research_area_counts", {}) or {}),
+                "age_group_counts": dict(record.get("age_group_counts", {}) or {}),
+                "intervention_type_counts": dict(record.get("intervention_type_counts", {}) or {}),
+                "observational_model_counts": dict(record.get("observational_model_counts", {}) or {}),
+                "primary_purpose_counts": dict(record.get("primary_purpose_counts", {}) or {}),
+                "intervention_model_counts": dict(record.get("intervention_model_counts", {}) or {}),
+                "study_type_counts": dict(record.get("study_type_counts", {}) or {}),
+                "condition_counts": dict(record.get("condition_counts", {}) or {}),
+                "condition_mesh_counts": dict(record.get("condition_mesh_counts", {}) or {}),
+                "condition_ancestor_counts": dict(record.get("condition_ancestor_counts", {}) or {}),
+                "condition_browse_branch_counts": dict(record.get("condition_browse_branch_counts", {}) or {}),
+                "condition_browse_leaf_counts": dict(record.get("condition_browse_leaf_counts", {}) or {}),
+                "status_counts": dict(record.get("status_counts", {}) or {}),
+                "status_timeline": dict(record.get("status_timeline", {}) or {}),
+                "arm_group_type_counts": dict(record.get("arm_group_type_counts", {}) or {}),
+                "location_status_counts": dict(record.get("location_status_counts", {}) or {}),
+                "design_who_masked_counts": dict(record.get("design_who_masked_counts", {}) or {}),
+                "enrollment_type_counts": dict(record.get("enrollment_type_counts", {}) or {}),
+                "patient_registry_counts": dict(record.get("patient_registry_counts", {}) or {}),
+                "minimum_age_counts": dict(record.get("minimum_age_counts", {}) or {}),
+                "maximum_age_counts": dict(record.get("maximum_age_counts", {}) or {}),
+                "endpoint_category_counts": dict(record.get("endpoint_category_counts", {}) or {}),
             }
             for record in sponsors_records
         ]
+        dataset["notes"] = (
+            "Schema v2 includes richer sponsor aggregates and compact per-study records. "
+            "The app prefers `sponsors[*]` but keeps `companies[*]` for backward compatibility."
+        )
 
     with output_path.open("w", encoding="utf-8") as f:
         json.dump(dataset, f, ensure_ascii=False, indent=args.indent)

@@ -1,0 +1,21 @@
+\begin{table}[htbp]
+\centering
+\scriptsize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|l|l|l|c|c|}
+\hline
+Сценарий & Размерный профиль AD ($|C|$) & Размерный профиль ES ($|C|$) & $\Delta \max|C|_{AD}$ & $\Delta \max|C|_{ES}$ \\
+\hline
+baseline & [41,2,1,1,1,1,1,1,1] & [49,1] & 0 & 0 \\
+drop-\texttt{areas} & [41,2,1,1,1,1,1,1,1] & [49,1] & 0 & 0 \\
+drop-\texttt{condition\_vocab} & [42,1,1,1,1,1,1,1,1] & [49,1] & 1 & 0 \\
+drop-\texttt{methodology\_vocab} & [41,2,1,1,1,1,1,1,1] & [49,1] & 0 & 0 \\
+drop-\texttt{phase} & [41,2,1,1,1,1,1,1,1] & [49,1] & 0 & 0 \\
+drop-\texttt{population\_vocab} & [41,2,1,1,1,1,1,1,1] & [49,1] & 0 & 0 \\
+drop-\texttt{status} & [40,1,1,1,1,1,1,1,1,1,1] & [49,1] & -1 & 0 \\
+\hline
+\end{tabular}%
+}
+\caption{Leave-one-block-out: изменение размерных профилей коалиций}
+\label{tab:block_exclusion_sizes}
+\end{table}

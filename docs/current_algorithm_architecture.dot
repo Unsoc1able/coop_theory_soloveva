@@ -1,0 +1,27 @@
+digraph G {
+  graph [rankdir=TB, splines=ortho, nodesep=0.35, ranksep=0.65, fontname="Arial"];
+  node  [shape=box, style="rounded,filled", fillcolor="#F8FAFC", color="#334155", fontname="Arial", fontsize=12];
+  edge  [color="#475569", arrowsize=0.7, penwidth=1.2];
+
+  A0 [label="Локальные данные\n(snapshot)"];
+  A1 [label="Подготовка признаков\nкомпаний"];
+  A2 [label="Расчет сходства\nмежду компаниями"];
+  A3 [label="Выбор метрики\nсходства"];
+  A4 [label="Начальное разбиение\n(DRAC)"];
+  A5 [label="Итеративное улучшение\nкластеров (AD/ES)"];
+  A6 [label="Проверка остановки\n(stable / cycle / max steps)"];
+  A7 [label="Итоговые кластеры\nи сравнение правил"];
+  A8 [label="Визуализация в Dash\n(таблицы, heatmap, динамика)"];
+
+  A0 -> A1 -> A2 -> A3 -> A4 -> A5 -> A6 -> A7 -> A8;
+
+  P0 [shape=note, fillcolor="#ECFEFF", color="#0891B2", fontsize=11, label="Параметры:\nвыбор компаний"];
+  P1 [shape=note, fillcolor="#ECFEFF", color="#0891B2", fontsize=11, label="Параметры:\nвеса метрик"];
+  P2 [shape=note, fillcolor="#ECFEFF", color="#0891B2", fontsize=11, label="Параметры:\nδ, γ"];
+  P3 [shape=note, fillcolor="#ECFEFF", color="#0891B2", fontsize=11, label="Параметры:\nmax steps"];
+
+  P0 -> A1 [style=dashed, color="#0EA5E9"];
+  P1 -> A2 [style=dashed, color="#0EA5E9"];
+  P2 -> A4 [style=dashed, color="#0EA5E9"];
+  P3 -> A6 [style=dashed, color="#0EA5E9"];
+}

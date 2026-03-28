@@ -1,0 +1,661 @@
+\chapter{Практическая реализация и вычислительный контур кооперативно-игровой кластеризации}
+\label{chap:practical_implementation}
+
+В данной главе фиксируется текущее состояние программной реализации модели, изложенной в теоретической части дипломной работы (разделы 3.1--3.6), и приводится верификация соответствия математических конструкций и вычислительного контура. Описание опирается на фактическое состояние репозитория и на текущий локальный snapshot данных \texttt{ClinicalTrials.gov}.
+
+\section{Архитектура программной системы}
+
+Реализация построена как локальное одностраничное приложение на \texttt{Plotly Dash} с разделением на слой данных, слой алгоритмов и слой визуализации.
+
+\subsection*{Компоненты}
+\begin{itemize}
+    \item \textbf{UI и orchestration:} \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/dashboard.py}}.
+    \item \textbf{Загрузка и нормализация snapshot:} \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/data_loader.py}}.
+    \item \textbf{Доменная сегментация:} \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/domain_mapping.py}}.
+    \item \textbf{Feature engineering:} \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/features.py}}.
+    \item \textbf{Сходство и центрирование:} \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/similarity.py}}.
+    \item \textbf{Игра и выплаты AD/ES:} \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/game.py}}.
+    \item \textbf{DRAC:} \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/drac.py}}.
+    \item \textbf{BRD-динамика:} \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/dynamics.py}}.
+    \item \textbf{Метрики сравнения разбиений:} \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/metrics.py}}.
+\end{itemize}
+
+\subsection*{Поток вычислений}
+\begin{enumerate}
+    \item Чтение локального snapshot (без сетевых вызовов из UI).
+    \item Построение векторов признаков компаний.
+    \item Расчёт матриц сходства и центрированных матриц \(A\).
+    \item Расчёт начального разбиения \(\pi^{(0)}\) методом DRAC.
+    \item Запуск BRD-динамики для правил AD и ES.
+    \item Визуализация промежуточных и итоговых результатов в синхронизированных вкладках.
+\end{enumerate}
+
+\section{Слой данных и процесс выгрузки}
+
+\subsection*{Источник и способ получения данных}
+Источник данных --- \texttt{ClinicalTrials.gov Data API v2}. Выгрузка выполняется отдельным exporter-скриптом:
+\begin{verbatim}
+python data_fetch/build_clinical_trials_dataset.py \
+  --out data/clinical_trials_by_sponsor.json
+\end{verbatim}
+
+Поддерживаются следующие режимы:
+\begin{itemize}
+    \item стандартный список компаний (\texttt{DEFAULT\_SPONSORS});
+    \item расширение списка через повторяющийся параметр \texttt{--sponsor};
+    \item пользовательский запрос через \texttt{--expr};
+    \item ограничение глубины выборки на компанию через \texttt{--max-studies} (по умолчанию \(1000\)).
+\end{itemize}
+
+Текущая реализация использует \texttt{schema\_version = 2}. Для загрузки в приложении применяется локальный путь \texttt{data/clinical\_trials\_by\_sponsor.json} либо переменная среды \texttt{CLINICAL\_TRIALS\_DATASET\_PATH}.
+В текущей конфигурации по умолчанию выгружается 50 компаний (размер \texttt{DEFAULT\_SPONSORS}); при использовании повторяющегося \texttt{--sponsor} число компаний масштабируется произвольно (в пределах квот API и времени выполнения выгрузки).
+
+\subsection*{Парсинг per-study полей}
+В \texttt{FIELDS} запрашиваются 48 полей, включая:
+\begin{itemize}
+    \item идентификаторы/спонсорство: \texttt{NCTId}, \texttt{LeadSponsorName}, \texttt{CollaboratorName};
+    \item профиль исследования: \texttt{Phase}, \texttt{OverallStatus}, \texttt{StudyType};
+    \item нозологии и интервенции: \texttt{Condition*}, \texttt{Intervention*};
+    \item дизайн: \texttt{InterventionType}, \texttt{ObservationalModel}, \texttt{PrimaryPurpose}, \texttt{Allocation}, \texttt{Masking}, \texttt{DesignWhoMasked}, \texttt{InterventionModel}, \texttt{NumberOfArms}, \texttt{EnrollmentType}, \texttt{PatientRegistry}, \texttt{TimePerspective}, \texttt{SamplingMethod};
+    \item популяция: \texttt{StdAge}, \texttt{MinimumAge}, \texttt{MaximumAge}, \texttt{Sex}, \texttt{HealthyVolunteers};
+    \item outcomes и временные поля: \texttt{Primary/Secondary/OtherOutcomeMeasure}, \texttt{StartDate}, \texttt{PrimaryCompletionDate}, \texttt{LastUpdatePostDate}, \texttt{EnrollmentCount}.
+\end{itemize}
+
+\subsection*{Company-level агрегаты}
+Для каждой компании формируются агрегаты:
+\begin{itemize}
+    \item фазовые и статусные: \texttt{phase\_counts}, \texttt{status\_counts}, \texttt{study\_type\_counts};
+    \item доменные и терминологические: \texttt{condition\_counts}, \texttt{condition\_mesh\_counts}, \texttt{intervention\_counts}, \texttt{intervention\_type\_counts}, \texttt{keyword\_counts};
+    \item методологические: \texttt{observational\_model\_counts}, \texttt{primary\_purpose\_counts}, \texttt{allocation\_counts}, \texttt{masking\_counts}, \texttt{design\_who\_masked\_counts}, \texttt{time\_perspective\_counts}, \texttt{sampling\_method\_counts};
+    \item популяционные: \texttt{age\_group\_counts}, \texttt{minimum\_age\_counts}, \texttt{maximum\_age\_counts}, \texttt{sex\_counts}, \texttt{healthy\_volunteers\_counts};
+    \item outcomes: \texttt{primary/secondary/other\_outcome\_measure\_counts}, \texttt{endpoint\_category\_counts};
+    \item интенсивность и история: \texttt{total\_trials}, \texttt{successes}, \texttt{active\_trials}, \texttt{completed\_trials}, \texttt{status\_timeline}, \texttt{mean/median\_enrollment};
+    \item доменная сегментация: \texttt{research\_area\_counts}, \texttt{research\_areas}, \texttt{primary\_area}.
+\end{itemize}
+
+\section{Инженерия признаков компаний}
+
+Векторизация выполняется модулем \texttt{features.py} в формате ``одна компания --- один набор согласованных профилей''. На вход подаются company-level агрегаты и per-study записи, на выходе формируются числовые векторы и бинарные матрицы для последующего расчёта сходства.
+
+\subsection*{Фазовый профиль}
+Профиль \(x_i^{\text{phase}}\) строится по фиксированным 8 корзинам:
+\begin{itemize}
+    \item \texttt{Early Phase 1};
+    \item \texttt{Phase 1};
+    \item \texttt{Phase 1/Phase 2};
+    \item \texttt{Phase 2};
+    \item \texttt{Phase 2/Phase 3};
+    \item \texttt{Phase 3};
+    \item \texttt{Phase 4};
+    \item \texttt{Not Applicable}.
+\end{itemize}
+
+\subsection*{Доменный профиль исследований}
+Профиль \(x_i^{\text{area}}\) строится по 12 фиксированным областям:
+\begin{itemize}
+    \item \texttt{Oncology};
+    \item \texttt{Dermatology/Cosmetology};
+    \item \texttt{Cardiometabolic};
+    \item \texttt{Infectious};
+    \item \texttt{Neurology};
+    \item \texttt{Immunology};
+    \item \texttt{Longevity/Aging};
+    \item \texttt{Rare diseases};
+    \item \texttt{Respiratory};
+    \item \texttt{Gastroenterology};
+    \item \texttt{Women Health};
+    \item \texttt{Other}.
+\end{itemize}
+
+\subsection*{Алгоритм доменной сегментации (fallback)}
+Для каждого исследования применяется следующий порядок:
+\begin{enumerate}
+    \item если уже присутствуют \texttt{research\_areas}/\texttt{areas}, они используются без переопределения;
+    \item иначе запускается rule-based mapping по текстовому пулу:
+    title (\texttt{title}/\texttt{brief\_title}/\texttt{official\_title}), \texttt{conditions}, \texttt{interventions}, \texttt{keywords}, а также нормализованные термины \texttt{mesh}/\texttt{ancestor}/\texttt{browse};
+    \item если совпадения с доменными словарями не найдено, назначается \texttt{Other}.
+\end{enumerate}
+За счёт такого каскада сохраняется интерпретируемость и устойчивость к пропускам полей в отдельных исследованиях.
+
+\subsection*{Статусный, методологический и популяционный профили}
+\begin{itemize}
+    \item \(x_i^{\text{status}}\): вектор по словарю \texttt{status\_counts} текущего snapshot.
+    \item \(x_i^{\text{method}}\): префиксный словарь по признакам
+    \texttt{InterventionType}, \texttt{ArmGroupType}, \texttt{LocationStatus},
+    \texttt{ObservationalModel}, \texttt{PrimaryPurpose}, \texttt{InterventionModel},
+    \texttt{Allocation}, \texttt{NumberOfArms}, \texttt{Masking}, \texttt{WhoMasked},
+    \texttt{EnrollmentType}, \texttt{PatientRegistry}, \texttt{EndpointCategory}, \texttt{StudyType}.
+    \item \(x_i^{\text{population}}\): префиксный словарь по \texttt{StdAge}, \texttt{Sex}, \texttt{HealthyVolunteers}.
+\end{itemize}
+
+\subsection*{Бинарные признаки для Jaccard}
+\begin{itemize}
+    \item \(b_i^{\text{area}}\): бинарная матрица присутствия по \texttt{research\_area\_counts}.
+    \item \(b_i^{\text{cond}}\): бинарная матрица по нозологиям с приоритетом \texttt{condition\_mesh\_counts}; если mesh-данных нет, используется fallback на \texttt{condition\_counts}.
+\end{itemize}
+
+\subsection*{Временной профиль}
+Для метрики временной корреляции формируется \(\tau_i\): ряд из \texttt{status\_timeline} (completed, либо started при отсутствии completed), синхронизируемый на перекрывающемся интервале лет.
+
+\subsection*{Текущие размерности признакового пространства}
+Для текущего snapshot:
+\begin{itemize}
+    \item \texttt{phase} = 8;
+    \item \texttt{areas} = 12;
+    \item \texttt{status} = 13;
+    \item \texttt{condition\_vocab} = 120;
+    \item \texttt{methodology\_vocab} = 74;
+    \item \texttt{population\_vocab} = 8.
+\end{itemize}
+
+\section{Метрики сходства и центрирование}
+
+Сходство компаний рассчитывается по нескольким каналам:
+\begin{itemize}
+    \item \texttt{phase\_cos}, \texttt{area\_cos}, \texttt{status\_cos}, \texttt{method\_cos}, \texttt{population\_cos};
+    \item \texttt{area\_jaccard}, \texttt{condition\_jaccard};
+    \item \texttt{timeline\_corr};
+    \item агрегированная матрица \texttt{weighted}.
+\end{itemize}
+
+По выбранной матрице \(S=(s_{ij})\) выполняется центрирование в точности по теории:
+\begin{equation}
+\mu = \frac{2}{n(n-1)}\sum_{1\le i<j\le n} s_{ij}, \qquad
+a_{ij}=s_{ij}-\mu, \ a_{ii}=0.
+\end{equation}
+
+На практике в интерфейсе доступны веса aggregate-режима (phase/area/status/method/population/timeline/condition), а также параметры timeline-метрики \texttt{min\_overlap} и \texttt{neutral\_similarity}.
+
+\section{Построение начального разбиения методом DRAC}
+
+Инициализация коалиционной структуры реализована алгоритмом DRAC в форме, согласованной с формулами раздела 3.5 диплома.
+
+\begin{equation}
+\eta_i = \frac{1}{2}\sum_{j\ne i} s_{ij}, \qquad
+g_M = \max_i \eta_i, \qquad
+\beta = \delta\sqrt{\frac{l_M}{g_M}}, \quad l_M=\eta_c.
+\end{equation}
+
+Расширение кластера выполняется через очередь и условия:
+\begin{equation}
+s_{qj} \ge \beta, \qquad \eta_j \ge \gamma l_M.
+\end{equation}
+
+\subsection*{Детерминизм DRAC}
+\begin{itemize}
+    \item выбор центра --- максимум \(\eta_i\) с tie-break по фиксированному индексу;
+    \item обход кандидатов --- в отсортированном порядке индексов;
+    \item итоговые кластеры --- канонизируются и сортируются.
+\end{itemize}
+
+Кроме итогового \(\pi^{(0)}\), сохраняется подробный trace: центры, \(l_M\), \(\beta\), события очереди и шумовые точки.
+
+\section{Динамика односторонних улучшений AD/ES}
+
+\subsection*{Характеристическая функция}
+Парно-аддитивная характеристическая функция реализована как
+\begin{equation}
+v(C)=\sum_{i<j,\ i,j\in C} a_{ij}, \qquad v(\{i\})=0.
+\end{equation}
+
+Суммарная ценность разбиения:
+\begin{equation}
+V(\pi)=\sum_{C\in\pi}v(C).
+\end{equation}
+
+\subsection*{Выплаты}
+\begin{equation}
+u_i^{(A)}(\pi)=\frac12\sum_{j\in C(i),\ j\ne i} a_{ij},
+\end{equation}
+\begin{equation}
+u_i^{(E)}(\pi)=\frac{v(C(i))}{|C(i)|}.
+\end{equation}
+
+\subsection*{Множество ходов и выбор best-response}
+Рассматриваются переходы \(i\to D\), где
+\(D\in(\pi\setminus\{C(i)\})\cup\{\varnothing\}\).
+На каждом шаге рассчитываются все \(\Delta_i(\pi;D)\), формируется множество выгодных ходов, после чего выбирается ход с максимальным положительным приращением.
+
+При равенствах применяется фиксированный детерминированный tie-break:
+\begin{enumerate}
+    \item максимальный \(\Delta\),
+    \item минимальный индекс игрока,
+    \item переход в существующий кластер раньше singleton,
+    \item лексикографический порядок целевого кластера.
+\end{enumerate}
+
+\subsection*{Остановка BRD}
+В отличие от чисто теоретической процедуры, практическая реализация имеет три режима остановки:
+\texttt{stable}, \texttt{cycle\_detected}, \texttt{max\_steps}.
+Добавлен детектор циклов на основе канонической сигнатуры разбиения.
+
+\section{Интерфейс Dash и визуальная аналитика}
+
+В приложении реализованы 5 вкладок:
+\begin{enumerate}
+    \item \textbf{Данные:} таблица компаний, распределения по фазам/статусам/областям/типам исследований, распределения по возрастным и методологическим полям, просмотр per-study записей.
+    \item \textbf{Матрицы сходства:} heatmap \(S\), heatmap \(A\), MDS-проекция, таблица \(A\).
+    \item \textbf{DRAC:} визуализация \(\pi^{(0)}\), таблица \(\eta_i\), trace DRAC.
+    \item \textbf{Динамика AD/ES:} пошаговое воспроизведение, таблицы выплат/коалиций/всех кандидатов/\(top\text{-}K\), формульный блок выбранного best-response.
+    \item \textbf{Сравнение правил:} \(V(\pi^{(0)})\), \(V(\pi_A^*)\), \(V(\pi_E^*)\), длина динамики, число кластеров, \(d_{pair}\), распределение размеров.
+\end{enumerate}
+
+Ключевые параметры UI: выбор компаний, выбор метрики, правило дележа, веса aggregate-метрики, \(\delta\), \(\gamma\), \texttt{min\_overlap}, \texttt{neutral\_similarity}, \texttt{max\_steps}, \texttt{autoplay\_ms}.
+
+\subsection*{Визуализация кластеризации на scatter-проекции}
+Кластерная структура в интерфейсе визуализируется на единой двумерной scatter-проекции (оси \texttt{MDS-1}, \texttt{MDS-2}) и используется одновременно в трех рабочих контекстах: на вкладке \textbf{Матрицы сходства} (цвет по \(\pi^{(0)}\) из DRAC), на вкладке \textbf{DRAC} (тот же базис координат) и на вкладке \textbf{Динамика AD/ES} (цвет по текущему \(\pi^{(t)}\)).
+
+Каждая точка соответствует одной компании (игроку), а цвет/trace задает ее принадлежность к кластеру. В реализации для легенды используется заголовок \textbf{«Кластер»}; имя trace равно только номеру кластера (\(1,2,\dots\)), а порядок легенды фиксирован по возрастанию номера. Такой формат убирает неоднозначность при сравнении кадров динамики и упрощает сопоставление с табличными идентификаторами коалиций.
+
+Координаты строятся методом классического MDS по матрице \texttt{weighted}-сходства:
+\begin{equation}
+D_{ij}=\sqrt{\max(0,1-s_{ij})},
+\end{equation}
+после чего выполняется double-centering и спектральное разложение матрицы Грама с выбором двух главных компонент. Фиксация единого MDS-базиса на \texttt{weighted}-матрице обеспечивает сопоставимость визуальной геометрии между вкладками и между шагами BRD: при смене шага меняется цветовая разбивка, но не система координат.
+
+Содержательная интерпретация scatter следующая:
+\begin{itemize}
+    \item малые евклидовы расстояния на плоскости соответствуют большей исходной близости профилей компаний;
+    \item компактные цветовые группы указывают на внутренне согласованные коалиции;
+    \item расщепление/слияние цветовых групп между \(\pi^{(t)}\) визуализирует переходы игроков при AD/ES.
+\end{itemize}
+
+При анализе учитываются ограничения проекции: оси \texttt{MDS-1}/\texttt{MDS-2} не имеют прямой предметной интерпретации, а абсолютные координаты могут изменяться до ортогонального преобразования без изменения структуры близостей. Поэтому в практических выводах используются относительные расстояния, соседства и устойчивость групп, а не «физический смысл» осей.
+
+\subsection*{Пошаговый сценарий использования}
+\textbf{Шаг 1. Выбор набора компаний.}
+На верхней панели в \texttt{Компании} фиксируется подмножество объектов для эксперимента.
+Рекомендация для сравнимости запусков: сначала фиксировать один и тот же список компаний, а затем менять только один фактор (метрику или параметры DRAC).
+
+\textbf{Шаг 2. Настройка матрицы сходства.}
+В \texttt{Матрица для DRAC/игры} выбирается метрика (\texttt{weighted} или одна из одиночных). Для \texttt{weighted} выставляются веса компонентов (phase/area/status/method/population/timeline/condition), а для timeline при необходимости корректируются \texttt{min\_overlap} и \texttt{neutral\_similarity}.
+
+\textbf{Шаг 3. Настройка динамики.}
+Перед запуском задаются \(\delta\), \(\gamma\) и \texttt{max\_steps}. Параметры \(\delta,\gamma\) влияют на построение \(\pi^{(0)}\), \texttt{max\_steps} ограничивает длину BRD.
+
+\textbf{Шаг 4. Проверка исходных распределений.}
+Во вкладке \textbf{Данные} проверяются:
+\begin{itemize}
+    \item состав компаний и базовые агрегаты;
+    \item распределения по фазам/статусам/областям;
+    \item распределения по \texttt{StdAge}, \texttt{InterventionType}, \texttt{ObservationalModel}, \texttt{PrimaryPurpose};
+    \item preview per-study записей выбранной компании.
+\end{itemize}
+
+\textbf{Шаг 5. Анализ матриц сходства.}
+Во вкладке \textbf{Матрицы сходства} последовательно смотрят:
+\begin{itemize}
+    \item heatmap \(S\) (сырое сходство);
+    \item heatmap \(A\) (центрированная матрица для игры);
+    \item MDS-проекцию (геометрия близости компаний);
+    \item таблицу \(A\) для точечных проверок.
+\end{itemize}
+
+\textbf{Шаг 6. Фиксация начального разбиения.}
+Во вкладке \textbf{DRAC} фиксируются:
+\begin{itemize}
+    \item состав \(\pi^{(0)}\);
+    \item \(\eta_i\) по игрокам;
+    \item trace DRAC (центры, \(\beta\), события расширения, шумовые точки).
+\end{itemize}
+
+\textbf{Шаг 7. Пошаговый разбор динамики AD/ES.}
+Во вкладке \textbf{Динамика AD/ES} для каждого правила:
+\begin{itemize}
+    \item нажать \texttt{Run / Reset Playback};
+    \item пройти траекторию через \texttt{Step +/-} или \texttt{Play/Pause};
+    \item на каждом шаге анализировать выплаты, таблицу всех кандидатов \(M(\pi)\), \texttt{top-K}, выбранный best-response и числовую подстановку.
+\end{itemize}
+
+\textbf{Шаг 8. Снятие итоговых KPI.}
+Во вкладке \textbf{Сравнение правил} фиксируются \(V(\pi^{(0)})\), \(V(\pi_A^*)\), \(V(\pi_E^*)\), шаги до остановки, числа кластеров, \(d_{pair}\), распределения размеров кластеров.
+
+\subsection*{Чек-лист воспроизводимости запуска}
+\begin{enumerate}
+    \item Зафиксировать список компаний.
+    \item Зафиксировать метрику и веса (если \texttt{weighted}).
+    \item Зафиксировать \(\delta\), \(\gamma\), \texttt{max\_steps}.
+    \item Зафиксировать причину остановки AD и ES.
+    \item Сохранить KPI: \(V\), \(d_{pair}\), \(T_{AD}\), \(T_{ES}\), \(|\pi_A^*|\), \(|\pi_E^*|\).
+    \item Сохранить скриншоты \(S\), \(A\), DRAC-вкладки и итоговой вкладки сравнения.
+    \item При следующем запуске менять только один фактор (one-factor-at-a-time).
+\end{enumerate}
+
+\section{Верификация соответствия теории и реализации}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{|p{0.28\textwidth}|p{0.21\textwidth}|p{0.43\textwidth}|}
+\hline
+\textbf{Теоретическая конструкция} & \textbf{Формула} & \textbf{Реализация в коде} \\
+\hline
+Центрирование сходства & (3.1)--(3.2) & \texttt{similarity.py:112--120} \\
+\hline
+Ценность коалиции & (3.3) & \texttt{game.py:47--53} \\
+\hline
+Индивидуальный выигрыш AD & (3.4) & \texttt{game.py:64--75} \\
+\hline
+Индивидуальный выигрыш ES & (3.9) & \texttt{game.py:78--87} \\
+\hline
+Приращения \(\Delta_i\) для AD/ES & (3.7), (3.16) & \texttt{game.py:133--244} \\
+\hline
+Выбор best-response и tie-break & Определения разд. 2.6, 3.2.3, 3.3.3 & \texttt{game.py:247--272} \\
+\hline
+BRD-динамика и критерии остановки & Процедуры разд. 3.2.3 и 3.3.3 & \texttt{dynamics.py:13--89} \\
+\hline
+DRAC (\(\eta_i\), \(g_M\), \(\beta\), очередь) & (3.19)--(3.23) & \texttt{drac.py:11--107} \\
+\hline
+Расстояние разбиений & (3.24) & \texttt{metrics.py:10--32} \\
+\hline
+\end{tabular}
+\caption{Соответствие теоретических формул и программной реализации}
+\label{tab:theory_code_mapping}
+\end{table}
+
+\paragraph{Фиксированные ссылочные точки (абсолютные пути).}
+\begin{enumerate}
+    \item \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/similarity.py:112}}.
+    \item \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/game.py:47}}.
+    \item \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/game.py:64}}.
+    \item \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/game.py:78}}.
+    \item \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/game.py:133}}.
+    \item \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/game.py:247}}.
+    \item \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/dynamics.py:13}}.
+    \item \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/drac.py:11}} и \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/drac.py:25}}.
+    \item \texttt{\detokenize{/Users/unsoc1able/.codex/worktrees/3815/coop_theory_diploma/app/thesis/metrics.py:10}}.
+\end{enumerate}
+
+\subsection*{Расширения относительно теоретического минимума}
+Практическая реализация включает дополнительную инженерную функциональность, не противоречащую теоретической модели:
+\begin{itemize}
+    \item детектор циклов в BRD;
+    \item мульти-метрический контур построения \(S\) (включая methodology/population профили);
+    \item численную подстановку формул на каждом шаге в UI;
+    \item расширенный data-layer (дизайн и популяционные поля ClinicalTrials.gov).
+\end{itemize}
+
+\section{Текущие эмпирические характеристики snapshot}
+
+Ниже приведены фиксированные характеристики текущего snapshot, используемого приложением.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Параметр} & \textbf{Текущее значение} \\
+\hline
+\texttt{schema\_version} & 2 \\
+\hline
+\texttt{generated\_at} & 2026-02-28T11:10:17.137799+00:00 \\
+\hline
+Число компаний в snapshot & 50 \\
+\hline
+Компании с ненулевыми данными & 47 \\
+\hline
+Компании с нулевыми данными & 3 (Nanolek, Moderna, Lupin Limited) \\
+\hline
+Суммарное число исследований & 22422 \\
+\hline
+Число запрашиваемых полей API & 48 \\
+\hline
+\end{tabular}
+\caption{Сводные характеристики текущего snapshot}
+\label{tab:snapshot_summary}
+\end{table}
+
+Сводные распределения по текущему snapshot:
+\begin{itemize}
+    \item \textbf{StudyType:} Interventional --- 19074, Observational --- 3169, Expanded Access --- 179.
+    \item \textbf{Research areas (top):} Immunology --- 6426, Oncology --- 5328, Cardiometabolic --- 4764, Other --- 3821, Gastroenterology --- 3466.
+    \item \textbf{InterventionType (top):} Drug --- 18560, Biological --- 2130, Other --- 1450.
+    \item \textbf{PrimaryPurpose (top):} Treatment --- 15575, Basic Science --- 1148, Prevention --- 1038.
+    \item \textbf{ObservationalModel (top):} Cohort --- 2371, Case Only --- 316, Other --- 185.
+    \item \textbf{StdAge:} Adult --- 21029, Older Adult --- 17145, Child --- 3770.
+\end{itemize}
+
+\subsection*{Результат default-сценария (50 компаний, weighted)}
+При параметрах по умолчанию (веса aggregate, \(\delta=0.75\), \(\gamma=0.85\), \texttt{max\_steps}=120):
+\begin{itemize}
+    \item DRAC формирует 8 кластеров в \(\pi^{(0)}\);
+    \item AD-динамика достигает \texttt{stable} за 3 шага;
+    \item ES-динамика достигает \texttt{stable} за 6 шагов.
+\end{itemize}
+
+\subsection*{Чувствительность к параметрам \(\delta\) и \(\gamma\)}
+Ниже приведён срез сходимости на сетке параметров DRAC при фиксированных условиях:
+\texttt{weighted}-метрика, 50 компаний, \texttt{max\_steps}=120. Расширенная сетка:
+\[
+\delta\in\{0.45,0.55,0.65,0.75,0.85,0.95,1.05\},\quad
+\gamma\in\{0.55,0.65,0.75,0.85,0.95\}.
+\]
+
+\input{docs/experiments/delta_gamma_sweep_extended/delta_gamma_extended_table.tex}
+
+Ключевые наблюдения:
+\begin{itemize}
+    \item рост \(\delta\) монотонно увеличивает фрагментацию \(\pi^{(0)}\), что отражается в росте длины BRD-траекторий (\(T_{AD},T_{ES}\));
+    \item влияние \(\gamma\) остаётся вторичным и проявляется локально около порогов DRAC;
+    \item на всей расширенной сетке оба правила завершаются в \texttt{stable}, без циклов и без \texttt{max\_steps};
+    \item для текущего snapshot финальные структуры и их суммарные ценности инвариантны по сетке:
+    \[
+    |\pi_A^*|=10,\quad |\pi_E^*|=2,\quad
+    d_{pair}(\pi_A^*,\pi_E^*)\approx 0.322,\quad
+    V(\pi_A^*)\approx 128.407,\quad V(\pi_E^*)\approx 30.637;
+    \]
+    \item при увеличении \(\delta\) растут \(d_{pair}(\pi^{(0)},\pi_A^*)\) и \(d_{pair}(\pi^{(0)},\pi_E^*)\), то есть усиливается структурное отличие стартового разбиения от устойчивых финалов.
+\end{itemize}
+
+\subsection*{Пилотная сводка по метрикам (при \(\delta=0.75,\ \gamma=0.85\))}
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{|l|c|c|c|c|c|c|}
+\hline
+Метрика & \(|\pi^{(0)}|\) & \(T_{AD}\) & \(|\pi_A^*|\) & \(T_{ES}\) & \(|\pi_E^*|\) & term\(_{ES}\) \\
+\hline
+weighted & 8  & 3  & 10 & 6   & 2 & stable \\
+phase\_cos & 3 & 7  & 8  & 4   & 2 & stable \\
+area\_cos & 6  & 7  & 8  & 8   & 2 & stable \\
+area\_jaccard & 7 & 4 & 11 & 8 & 2 & stable \\
+condition\_jaccard & 40 & 33 & 16 & 120 & 3 & max\_steps \\
+timeline\_corr & 7 & 6 & 8 & 14 & 2 & stable \\
+status\_cos & 3 & 4 & 7 & 3 & 2 & stable \\
+method\_cos & 2 & 4 & 6 & 2 & 2 & stable \\
+population\_cos & 2 & 4 & 5 & 2 & 2 & stable \\
+\hline
+\end{tabular}
+\caption{Сравнение динамики по разным источникам матрицы сходства}
+\label{tab:metric_pilot_summary}
+\end{table}
+
+Таблица~\ref{tab:metric_pilot_summary} соответствует протоколу \textbf{Эксперимента 2} (сравнение источника матрицы \(S\)): фиксированы 50 компаний snapshot, \(\delta=0.75\), \(\gamma=0.85\), \texttt{max\_steps}=120; изменяется только выбранная метрика сходства.
+
+\section{Направления развития реализации}
+
+Перспективные улучшения:
+\begin{enumerate}
+    \item \textbf{Качество признаков:} введение индекса сложности исследования (например, комбинирование фазы, дизайна, числа рукавов, masking и endpoint-структуры).
+    \item \textbf{Валидация кластеров:} добавление внешних критериев согласованности (bootstrap stability, silhouette-like аналоги для similarity-графа, сравнение с экспертной таксономией компаний).
+    \item \textbf{Метрики сходства:} изучение non-linear kernel similarity и learned metric при сохранении интерпретируемости.
+    \item \textbf{Производительность:} кэширование промежуточных матриц и инкрементальный пересчёт при изменении подмножества компаний.
+    \item \textbf{Эксплуатационный контур:} автоматический nightly-export snapshot с протоколом контроля целостности схемы.
+    \item \textbf{Тестирование:} расширение property-based тестов для BRD/DRAC и регрессионных golden-тестов для визуальных табличных выходов.
+\end{enumerate}
+
+\section{Предлагаемые эксперименты практической части}
+
+\subsection*{Набор показателей для сравнения}
+Для всех экспериментов рекомендуется фиксировать единый KPI-набор:
+\begin{itemize}
+    \item \(|\pi^{(0)}|\), \(V(\pi^{(0)})\);
+    \item \(T_{AD}\), \(T_{ES}\), причины остановки;
+    \item \(|\pi_A^*|\), \(|\pi_E^*|\);
+    \item \(V(\pi_A^*)\), \(V(\pi_E^*)\);
+    \item \(d_{pair}(\pi_A^*,\pi_E^*)\), \(d_{pair}(\pi^{(0)},\pi_A^*)\), \(d_{pair}(\pi^{(0)},\pi_E^*)\);
+    \item распределения размеров кластеров;
+    \item \(\mathrm{Var}_A\) внутри коалиций для AD.
+\end{itemize}
+Ключевое правило корректного сравнения: менять один фактор за раз при фиксированных остальных настройках.
+
+\subsection*{Эксперимент 1: pairwise similarity case studies}
+\textbf{Цель:} проверить, что близкие по предметной области компании действительно имеют высокий pairwise similarity. \\
+\textbf{Параметры:} фиксированный набор компаний; метрики \texttt{area\_cos} и \texttt{weighted}. \\
+\textbf{Пошагово в UI:}
+\begin{enumerate}
+    \item выбрать рабочий набор компаний;
+    \item выбрать \texttt{area\_cos}, перейти во вкладку \textbf{Матрицы сходства};
+    \item в heatmap \(S\) найти пару (например, \texttt{Bristol-Myers Squibb}--\texttt{Roche});
+    \item переключиться на \texttt{weighted} и повторить анализ для пары \texttt{Amgen}--\texttt{Roche};
+    \item проверить положение пар в MDS-проекции.
+\end{enumerate}
+\textbf{Что сохранять:} значения \(s_{ij}\), фрагменты heatmap, положение пар на MDS. \\
+\textbf{Интерпретация:} согласованность высоких \(s_{ij}\) с доменным профилем компаний подтверждает интерпретируемость признаков.
+
+\subsection*{Эксперимент 2: сравнение источника матрицы \(S\)}
+\textbf{Цель:} оценить чувствительность итоговой коалиционной структуры к выбору метрики сходства. \\
+\textbf{Параметры:} метрики \{\texttt{weighted}, \texttt{phase\_cos}, \texttt{area\_cos}, \texttt{area\_jaccard}, \texttt{condition\_jaccard}, \texttt{timeline\_corr}, \texttt{status\_cos}, \texttt{method\_cos}, \texttt{population\_cos}\}; одинаковые \(\delta,\gamma,\texttt{max\_steps}\). \\
+\textbf{Пошагово в UI:}
+\begin{enumerate}
+    \item зафиксировать набор компаний и DRAC/BRD параметры;
+    \item последовательно переключать метрику в \texttt{Матрица для DRAC/игры};
+    \item после каждого переключения фиксировать \(\pi^{(0)}\), траектории AD/ES и вкладку \textbf{Сравнение правил};
+    \item заносить KPI в сводную таблицу.
+\end{enumerate}
+\textbf{Что сохранять:} полный KPI-набор для каждой метрики. \\
+\textbf{Интерпретация:} сравнение \(|\pi_A^*|, |\pi_E^*|, d_{pair}\) и \(V\) показывает, какой канал сходства даёт наиболее устойчивую и содержательно интерпретируемую структуру.
+
+\subsection*{Эксперимент 3: sweep параметров DRAC (\(\delta,\gamma\))}
+\textbf{Цель:} измерить, как параметры DRAC влияют на стартовую и финальные структуры. \\
+\textbf{Параметры:} \(\delta\in\{0.45,0.55,0.65,0.75,0.85,0.95,1.05\}\), \(\gamma\in\{0.55,0.65,0.75,0.85,0.95\}\), метрика \texttt{weighted}. \\
+\textbf{Пошагово в UI:}
+\begin{enumerate}
+    \item зафиксировать компании и метрику \texttt{weighted};
+    \item перебрать 35 пар \((\delta,\gamma)\);
+    \item для каждой пары запускать пересчёт и фиксировать \(|\pi^{(0)}|, T_{AD}, T_{ES}, |\pi_A^*|, |\pi_E^*|, term\(_{AD}\), term\(_{ES}\), \(d_{pair}(\pi_A^*,\pi_E^*)\), \(d_{pair}(\pi^{(0)},\pi_A^*)\), \(d_{pair}(\pi^{(0)},\pi_E^*)\), \(V(\pi^{(0)})\), \(V(\pi_A^*)\), \(V(\pi_E^*)\).
+\end{enumerate}
+\textbf{Что сохранять:} таблицу \texttt{delta-gamma-run} с расширенным KPI-набором (\(d_{pair}\), \(V\), сходимость). \\
+\textbf{Интерпретация:} рост \(\delta\) обычно делает \(\pi^{(0)}\) более дробной и удлиняет динамику; добавленные метрики \(d_{pair}\) и \(V\) позволяют отделить влияние параметров на стартовую структуру от устойчивых финалов.
+
+\subsection*{Эксперимент 4: чувствительность к весам логических блоков признаков}
+\textbf{Цель:} количественно оценить, какие блоки признакового пространства являются структурообразующими для коалиционного разбиения, а какие дают слабый вклад. \\
+\textbf{Дизайн:} baseline-профиль блоков равномерный (\(w_b=1\) для всех шести блоков), далее варьируется один блок за раз по сетке \(m \in \{0,0.5,0.75,1.0,1.25,1.5,2.0\}\), остальные остаются на уровне \(1.0\). После варьирования выполняется нормировка на фиксированную сумму:
+\[
+\sum_{b \in \mathcal{B}} w_b = 6.0.
+\]
+Это сохраняет общий масштаб aggregate-метрики и изменяет только относительную важность блока. \\
+\textbf{Блоки:} \texttt{phase}, \texttt{areas}, \texttt{status}, \texttt{condition\_vocab}, \texttt{methodology\_vocab}, \texttt{population\_vocab}. \\
+\textbf{Фиксация параметров:} \(\delta=0.75\), \(\gamma=0.85\), \texttt{max\_steps}=120, одинаковый snapshot и набор компаний для всех прогонов. \\
+\textbf{Замечание по отображению areas:} вес блока \texttt{areas} внутри aggregate распределяется между \texttt{area\_cos} и \texttt{area\_jaccard} в фиксированном отношении \(4:3\); \texttt{timeline\_corr} в этом эксперименте фиксируется равным нулю.
+
+\textbf{Пошагово:}
+\begin{enumerate}
+    \item фиксируется baseline-сценарий с равными блоковыми весами;
+    \item для каждого блока выполняется one-factor sweep по \(m\);
+    \item для каждого сценария пересчитываются \(S\), \(A\), строится \(\pi_m^{(0)}\) через DRAC, запускаются AD и ES;
+    \item сохраняются итоговые KPI и длинные траектории шагов.
+\end{enumerate}
+
+\textbf{Артефакты:} \texttt{docs/experiments/weight\_block\_sensitivity/weight\_sensitivity\_metrics.csv/.json}, \texttt{weight\_sensitivity\_trajectory.csv}, набор графиков \texttt{block\_*__multiplier\_vs\_*.png}, тепловые карты \texttt{pairwise\_dpair\_heatmap\_AD.png}, \texttt{pairwise\_dpair\_heatmap\_ES.png}, и \LaTeX-таблицы.
+
+\paragraph{Смысловое отличие от Эксперимента 2.}
+В Эксперименте 2 сравниваются \emph{разные источники} матрицы \(S\) (\texttt{phase\_cos}, \texttt{area\_cos}, \texttt{method\_cos}, \dots). В данном эксперименте источник один (\texttt{weighted}), но внутри него системно изменяются \emph{веса логических блоков}, поэтому измеряется именно чувствительность структуры к составу aggregate-метрики.
+
+\paragraph{Результаты текущего среза (автоматически экспортируемые таблицы).}
+\input{docs/experiments/weight_block_sensitivity/weight_sensitivity_summary_table.tex}
+\input{docs/experiments/weight_block_sensitivity/weight_sensitivity_baseline_distance_table.tex}
+\input{docs/experiments/weight_block_sensitivity/weight_sensitivity_key_findings.tex}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{docs/experiments/weight_block_sensitivity/block_areas__multiplier_vs_dpair.png}
+\caption{Чувствительность \(d_{pair}\) к варьированию блока \texttt{areas} (AD/ES, относительно baseline)}
+\label{fig:weight_sensitivity_areas_dpair}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{docs/experiments/weight_block_sensitivity/block_methodology_vocab__multiplier_vs_Vfinal.png}
+\caption{Изменение \(V(\pi^*)\) при варьировании блока \texttt{methodology\_vocab}}
+\label{fig:weight_sensitivity_method_v}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\textwidth]{docs/experiments/weight_block_sensitivity/pairwise_dpair_heatmap_AD.png}
+\caption{Попарная матрица \(d_{pair}\) между всеми сценариями sweep (финалы AD)}
+\label{fig:weight_sensitivity_dpair_heatmap_ad}
+\end{figure}
+
+\subsection*{Эксперимент 5: leave-one-block-out (исключение блоков признаков)}
+\textbf{Цель:} выявить блоки признаков, исключение которых существенно меняет коалиционную структуру. \\
+\textbf{Дизайн:}
+\begin{itemize}
+    \item baseline-сценарий: равномерные веса всех шести логических блоков;
+    \item шесть сценариев удаления: каждый блок по очереди зануляется, остальные перенормируются;
+    \item фиксируются те же DRAC/BRD параметры, snapshot и набор компаний.
+\end{itemize}
+\textbf{Считаемые показатели:}
+\begin{itemize}
+    \item \(d_{pair}\) финалов AD/ES к baseline-структурам;
+    \item изменения глобальной ценности \(\Delta V(\pi)\);
+    \item изменения числа коалиций;
+    \item изменения размерного профиля коалиций.
+\end{itemize}
+\textbf{Команда воспроизводимого расчёта:}
+\begin{verbatim}
+python data_fetch/run_block_exclusion_experiment.py \
+  --out-dir docs/experiments/block_exclusion
+\end{verbatim}
+
+\paragraph{Таблицы текущего среза (автоматическая выгрузка).}
+\input{docs/experiments/block_exclusion/block_exclusion_summary_table.tex}
+\input{docs/experiments/block_exclusion/block_exclusion_size_profiles_table.tex}
+\input{docs/experiments/block_exclusion/block_exclusion_key_findings.tex}
+
+\textbf{Интерпретация.}
+Если исключение блока практически не меняет \(d_{pair}\), \(V(\pi)\) и профиль размеров, блок для текущей выборки можно считать второстепенным (возможный шумовой канал). Если исключение приводит к резкой перестройке структуры и заметным изменениям \(\Delta V\), блок выступает структурообразующим.
+
+\subsection*{Эксперимент 6: возрастной профиль как фактор коалиций}
+\textbf{Цель:} проверить, меняется ли структура коалиций при акценте на \texttt{StdAge}/\texttt{Sex}/\texttt{HealthyVolunteers}. \\
+\textbf{Параметры:} сравнение \texttt{population\_cos} против baseline \texttt{weighted}. \\
+\textbf{Пошагово в UI:}
+\begin{enumerate}
+    \item запустить baseline (\texttt{weighted});
+    \item переключиться на \texttt{population\_cos};
+    \item сравнить \(\pi^{(0)}\), \(d_{pair}\), размеры финальных кластеров и динамики AD/ES.
+\end{enumerate}
+\textbf{Что сохранять:} пары разбиений и расстояния между ними. \\
+\textbf{Интерпретация:} показывает вклад популяционного профиля в коалиционную структуру.
+
+\subsection*{Эксперимент 7: устойчивость и циклы}
+\textbf{Цель:} оценить устойчивость процедуры при жёстких настройках и сложных подвыборках. \\
+\textbf{Параметры:} уменьшенные/увеличенные \texttt{max\_steps}, разные метрики и составы компаний. \\
+\textbf{Пошагово в UI:}
+\begin{enumerate}
+    \item фиксировать метрику и подвыборку;
+    \item запускать AD/ES при разных \texttt{max\_steps};
+    \item фиксировать \texttt{termination reason}.
+\end{enumerate}
+\textbf{Что сохранять:} долю запусков \texttt{stable}/\texttt{cycle\_detected}/\texttt{max\_steps}. \\
+\textbf{Интерпретация:} позволяет количественно оценить устойчивость алгоритма на практических сценариях.
+
+\subsection*{Шаблон таблицы протоколирования экспериментов}
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{|l|l|l|l|l|}
+\hline
+Run ID & Конфигурация & KPI & Termination & Комментарий интерпретации \\
+\hline
+run\_001 & metric=weighted, \(\delta=0.75\), \(\gamma=0.85\) & \(|\pi^{(0)}|=8, T_{AD}=3, T_{ES}=6\) & AD: stable; ES: stable & Базовый запуск \\
+\hline
+\end{tabular}
+\caption{Шаблон таблицы фиксации результатов практических экспериментов}
+\label{tab:experiment_log_template}
+\end{table}
+
+\section*{Выводы по главе}
+
+Текущая реализация покрывает полный вычислительный контур дипломной модели: от расширенного сбора и агрегации данных ClinicalTrials.gov до построения матриц сходства, инициализации \(\pi^{(0)}\) методом DRAC, доведения до устойчивости правилами AD/ES и сравнительного анализа итоговых коалиционных структур. Формальные элементы разделов 3.1--3.6 диплома реализованы непосредственно в коде и дополнены инженерными механизмами воспроизводимости, детерминизма и пошаговой интерпретируемости вычислений.

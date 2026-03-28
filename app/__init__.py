@@ -1,56 +1,23 @@
-"""Dash application factory and global layout."""
+"""Dash application factory for the thesis dashboard."""
 
-from .data import INITIAL_PARAMETERS, load_companies
+from __future__ import annotations
 
 
 def create_app():
-    """Create and configure the Dash application instance."""
-    from dash import Dash, dcc, html
-    import dash
+    """Create and configure the single-page Dash application instance."""
+
+    from dash import Dash
+
+    from .thesis.dashboard import create_layout_and_register
 
     app = Dash(
         __name__,
-        use_pages=True,
         suppress_callback_exceptions=True,
-        title="Кооперативная модель R&D",
+        title="Диплом: кооперативно-игровая кластеризация",
     )
-
-    companies_data = load_companies()
-
-    app.layout = html.Div(
-        [
-            dcc.Location(id="url"),
-            dcc.Store(id="companies-store", data=companies_data),
-            dcc.Store(id="parameters-store", data=INITIAL_PARAMETERS),
-            html.Header(
-                [
-                    html.H1("Кооперативная модель R&D — интерактивный дашборд"),
-                    html.Nav(
-                        [
-                            html.A(
-                                page["name"],
-                                href=page["path"],
-                                className="nav-link",
-                            )
-                            for page in dash.page_registry.values()
-                            if page.get("path")
-                        ],
-                        className="nav",
-                    ),
-                ],
-                className="app-header",
-            ),
-            html.Main(dash.page_container, className="app-main"),
-        ],
-        className="app",
-    )
-
+    create_layout_and_register(app)
     return app
 
 
-try:
-    app = create_app()
-    server = app.server
-except ModuleNotFoundError:  # pragma: no cover - allows tests without Dash installed
-    app = None
-    server = None
+app = None  # pragma: no cover - instantiated lazily by `app.app`
+server = None  # pragma: no cover

@@ -1,0 +1,21 @@
+\begin{table}[htbp]
+\centering
+\scriptsize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|l|c|c|c|c|c|c|c|c|}
+\hline
+Сценарий & $d_{pair}(\pi_A^*,\pi_{A,base}^*)$ & $d_{pair}(\pi_E^*,\pi_{E,base}^*)$ & $\Delta V_A$ & $\Delta V_E$ & $\Delta|\pi_A^*|$ & $\Delta|\pi_E^*|$ & term\(_{AD}\) & term\(_{ES}\) \\
+\hline
+baseline & 0.000 & 0.000 & 0.000 & 0.000 & 0 & 0 & stable & stable \\
+drop-\texttt{areas} & 0.000 & 0.000 & -4.127 & 0.563 & 0 & 0 & stable & stable \\
+drop-\texttt{condition\_vocab} & 0.034 & 0.000 & 10.935 & 4.504 & 0 & 0 & stable & stable \\
+drop-\texttt{methodology\_vocab} & 0.000 & 0.000 & 1.736 & -1.336 & 0 & 0 & stable & stable \\
+drop-\texttt{phase} & 0.000 & 0.000 & -7.858 & -0.395 & 0 & 0 & stable & stable \\
+drop-\texttt{population\_vocab} & 0.067 & 0.000 & 4.074 & -1.931 & 0 & 0 & stable & stable \\
+drop-\texttt{status} & 0.033 & 0.000 & -2.265 & -1.405 & 2 & 0 & stable & stable \\
+\hline
+\end{tabular}%
+}
+\caption{Leave-one-block-out: отклонения финальных структур от baseline}
+\label{tab:block_exclusion_summary}
+\end{table}
